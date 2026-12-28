@@ -11,7 +11,6 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
     const [showWhy, setShowWhy] = useState(false)
     const [isPreparing, setIsPreparing] = useState(false)
     const dialogRef = useRef(null)
-    const fileRef = useRef(null)
     const selectionId = useRef(0)
 
     useEffect(() => {
@@ -30,7 +29,7 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
             event.preventDefault()
             onClose()
         } else if (event.key === 'Tab') {
-            const focusable = Array.from(dialogRef.current?.querySelectorAll('button:not([disabled]), a[href], summary, input:not([type="file"])') || [])
+            const focusable = Array.from(dialogRef.current?.querySelectorAll('button:not([disabled]), a[href], summary, input:not([disabled])') || [])
                 .filter(element => element.getClientRects().length)
             if (!focusable.length) return
             const first = focusable[0], last = focusable[focusable.length - 1]
@@ -195,16 +194,6 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                             onDragLeave={handleDragLeave}
                             onDrop={handleDrop}
                         >
-                            <input
-                                id="file-input"
-                                ref={fileRef}
-                                type="file"
-                                accept=".zip,.csv,application/zip,application/x-zip-compressed,text/csv"
-                                multiple
-                                onChange={handleFileInput}
-                                style={{ display: 'none' }}
-                            />
-                            
                             {selectedFile ? (
                                 <div className="file-selected">
                                     <div className="file-icon">📦</div>
@@ -213,14 +202,26 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                                     <button type="button" className="upload-btn" onClick={handleUpload}>
                                         Generate My Wrapped →
                                     </button>
-                                    <button className="upload-change-file" type="button" onClick={() => fileRef.current?.click()}>Choose another file</button>
+                                    <label className="upload-change-file">
+                                        Choose another file
+                                        <input id="file-input" className="upload-native-input" type="file"
+                                            aria-label="Choose another file"
+                                            accept=".zip,.csv,application/zip,application/x-zip-compressed,text/csv"
+                                            multiple onChange={handleFileInput} />
+                                    </label>
                                 </div>
                             ) : (
-                                <button type="button" className="dropzone-placeholder dropzone-picker" onClick={() => fileRef.current?.click()} disabled={isPreparing}>
-                                    <span className="upload-icon" aria-hidden="true">📁</span>
-                                    <span className="dropzone-text">{isPreparing ? "Preparing your export…" : "Choose ZIP or diary.csv"}</span>
-                                    <span className="dropzone-subtext">ZIP or extracted diary.csv (profile.csv optional)</span>
-                                </button>
+                                <>
+                                    <label htmlFor="file-input" className="dropzone-placeholder dropzone-picker">
+                                        <span className="upload-icon" aria-hidden="true">📁</span>
+                                        <span className="dropzone-text">{isPreparing ? "Preparing your export…" : "Choose ZIP or diary.csv"}</span>
+                                        <span className="dropzone-subtext">ZIP or extracted diary.csv (profile.csv optional)</span>
+                                    </label>
+                                    <input id="file-input" className="upload-native-input" type="file"
+                                        aria-label="Choose ZIP or diary.csv"
+                                        accept=".zip,.csv,application/zip,application/x-zip-compressed,text/csv"
+                                        multiple onChange={handleFileInput} disabled={isPreparing} />
+                                </>
                             )}
                         </div>
 

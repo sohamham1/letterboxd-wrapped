@@ -294,7 +294,7 @@
 }
 
 .dropzone-placeholder {
-    pointer-events: none;
+    cursor: pointer;
 }
 
 .upload-icon {
@@ -646,3 +646,22 @@
     .sample-catalog-card { min-width: 0; padding: 12px; }
     .sample-catalog-info { min-width: 0; overflow-wrap: anywhere; }
 }
+
+/* Use the actual file input as the hit target across the whole padded box.
+   This avoids the hidden-input synthetic-click path in embedded browsers. */
+.upload-dropzone,
+.upload-change-file { position: relative; }
+.upload-native-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
+    margin: 0;
+}
+.upload-native-input:disabled { cursor: wait; }
+.upload-dropzone:focus-within:not(.has-file),
+.upload-change-file:focus-within { outline: 2px solid #93c5fd; outline-offset: 4px; }
+.upload-change-file { display: inline-flex; align-items: center; justify-content: center; padding-inline: 12px; }

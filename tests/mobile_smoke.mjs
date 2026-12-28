@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { chromium, webkit, devices } from 'playwright'
+import JSZip from 'jszip'
 import { mockUserData } from '../frontend/src/data/mockData.js'
 
 const base = process.env.SMOKE_URL || 'http://127.0.0.1:4173'
 const cases = [
+    ['desktop 800x828', chromium, {viewport: {width: 800, height: 828}}],
     ['compact Android', chromium, { ...devices['Pixel 5'], viewport: { width: 320, height: 568 } }],
     ['Android Chrome', chromium, devices['Pixel 7']],
     ['iPhone Safari (WebKit)', webkit, devices['iPhone 13']],
@@ -55,19 +57,38 @@ for (const [label, engine, settings] of cases) {
         await launch.click()
         const dialog = page.getByRole('dialog')
         await dialog.waitFor()
-        assert(await dialog.getByRole('button', { name: /Choose ZIP or diary.csv/ }).isVisible())
+        assert(await dialog.getByLabel('Choose ZIP or diary.csv', {exact: true}).isVisible())
         assert(await dialog.locator('details').evaluate(el => !el.open))
         await assertFits(page, '.upload-modal-content', label)
         await dialog.locator('summary').click()
         assert(await dialog.locator('details').evaluate(el => el.open))
         await dialog.locator('summary').click()
-        await dialog.locator('input[type=file]').setInputFiles({ name: 'wrong.csv', mimeType: 'text/csv', buffer: Buffer.from('foo\nbar') })
+        // Click the outer blank padding (not just the text) and require a real filechooser event.
+        const zone = dialog.locator('#export-dropzone')
+        const [badPicker] = await Promise.all([
+            page.waitForEvent('filechooser', {timeout: 5000}),
+            zone.click({position: {x: 8, y: 8}}),
+        ])
+        assert(badPicker.isMultiple())
+        await badPicker.setFiles({ name: 'wrong.csv', mimeType: 'text/csv', buffer: Buffer.from('foo\nbar') })
         await dialog.getByRole('alert').waitFor()
         await dialog.getByRole('button', {name:'Close upload dialog'}).click()
         await dialog.waitFor({state: 'hidden'})
         await launch.click()
-        // Exercise the same browser File API that iOS/Android file pickers use.
-        await dialog.locator('input[type=file]').setInputFiles([
+        // A direct touch/tap (or desktop click) must launch the native picker.
+        const [zipPicker] = await Promise.all([
+            page.waitForEvent('filechooser', {timeout: 5000}),
+            settings.hasTouch ? zone.tap() : zone.click(),
+        ])
+        const zip = new JSZip()
+        zip.file('diary.csv', 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n2026-01-01,Anora,2024,https://letterboxd.com/film/anora/,4.5,No,,2026-01-01\n')
+        await zipPicker.setFiles({name: 'export.zip', mimeType: 'application/zip', buffer: await zip.generateAsync({type: 'nodebuffer'})})
+        await dialog.getByText('export.zip', {exact: true}).waitFor()
+        const [csvPicker] = await Promise.all([
+            page.waitForEvent('filechooser', {timeout: 5000}),
+            dialog.getByLabel('Choose another file', {exact:true}).click(),
+        ])
+        await csvPicker.setFiles([
             { name: 'diary(1).csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n2026-01-01,Anora,2024,https://letterboxd.com/film/anora/,4.5,No,,2026-01-01\n') },
             { name: 'profile(1).csv', mimeType: 'text/csv', buffer: Buffer.from('Date Joined,Username,Given Name,Family Name,Email,Location,Website,Bio\n2020-01-01,mobile_qa,Mobile,QA,,,,\n') },
         ])

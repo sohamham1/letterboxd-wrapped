@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.2 — File picker hotfix
+
+- The whole upload box now exposes the browser’s native file input, including the blank padded area.
+- Fixed a stale pointer-events rule that blocked clicks to choose files.
+- Regression checks require actual file chooser events on desktop, Android and iPhone WebKit, including replacement file selection.
+
 ## v2.0.1 — Mobile web patch
 
 - Upload-first dialog with collapsible export instructions, accessible focus management, touch controls and clear CSV preparation feedback.
