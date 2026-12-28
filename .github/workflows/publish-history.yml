@@ -21,4 +21,7 @@ jobs:
           if ! gh release view v2.0.0 >/dev/null 2>&1; then
             gh release create v2.0.0 --target 275798063d2c9ea78ad9d07869a879362b85de4d --title "v2.0.0 — Wrapped 2026" --notes "2026 year migration, direct CSV uploads, corrected calculations, smaller initial bundle, regenerated fictional samples, and social sharing improvements." --latest
           fi
+          if ! gh release view v2.0.1 >/dev/null 2>&1; then
+            gh release create v2.0.1 --target 18a53bd77620c0c8de55ce574f9b3f3e465c2953 --title "v2.0.1 — Mobile web optimisation" --notes "Upload-first modal; narrow-screen and safe-area layouts; touch-friendly heatmap; separate native sharing tap and PNG downloads. Automated mobile Chromium and WebKit flow checks passed. Physical phone and X in-app browser still require manual review." --latest
+          fi
           gh release list --limit 5
