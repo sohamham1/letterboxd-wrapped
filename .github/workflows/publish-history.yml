@@ -1,0 +1,24 @@
+name: Publish historical Wrapped releases
+on:
+  push:
+    branches: [release/bootstrap-history]
+    paths: ['.github/workflows/publish-history.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish pinned historical versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: sohamham1/letterboxd-wrapped
+        run: |
+          set -euo pipefail
+          if ! gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release create v1.0.0 --target c3e8ebc12bba636bb4a696bc3a7e07f6d40e8364 --title "v1.0.0 — Wrapped 2025" --notes "Final pre-2026 version of the original 2025 Wrapped. Preserved as a historical rollback point." --latest=false
+          fi
+          if ! gh release view v2.0.0 >/dev/null 2>&1; then
+            gh release create v2.0.0 --target 275798063d2c9ea78ad9d07869a879362b85de4d --title "v2.0.0 — Wrapped 2026" --notes "2026 year migration, direct CSV uploads, corrected calculations, smaller initial bundle, regenerated fictional samples, and social sharing improvements." --latest
+          fi
+          gh release list --limit 5
