@@ -1,5 +1,5 @@
+import { WRAPPED_YEAR } from '../../utils/wrappedYear'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import html2canvas from 'html2canvas'
 import { ARCHETYPES } from './archetypeSystem'
 import './ArchetypeShareCard.css'
 
@@ -194,7 +194,7 @@ function getSafeLastName(value, fallback = 'n/a') {
 function getStats(stats = {}) {
     const films = Number(stats.totalFilms ?? stats.films ?? 0)
     const rating = Number(stats.averageRating ?? stats.rating ?? 0)
-    const year = Number(stats.year ?? 2025)
+    const year = Number(stats.year ?? WRAPPED_YEAR)
     return {
         films,
         rating: Number.isFinite(rating) ? rating.toFixed(1) : '0.0',
@@ -349,7 +349,7 @@ function ArchetypeShareCard({
     archetype,
     stats = {},
     username = 'cinephile',
-    year = 2025,
+    year = WRAPPED_YEAR,
     shareUrl = DEFAULT_SHARE_URL,
     showActions = false
 }) {
@@ -397,6 +397,7 @@ function ArchetypeShareCard({
             await document.fonts.ready
         }
         await new Promise((resolve) => requestAnimationFrame(() => resolve()))
+        const { default: html2canvas } = await import('html2canvas')
         return html2canvas(captureTarget, {
             backgroundColor: safeArchetype.palette.bg,
             scale: 2,
@@ -405,11 +406,15 @@ function ArchetypeShareCard({
         })
     }
 
-    const downloadFromCanvas = (canvas) => {
+    const downloadFile = (file) => {
         const link = document.createElement('a')
+        const url = URL.createObjectURL(file)
         link.download = fileName
-        link.href = canvas.toDataURL('image/png')
+        link.href = url
+        document.body.appendChild(link)
         link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 60000)
     }
 
     const getCanvasFile = async (canvas) => {
@@ -457,7 +462,9 @@ function ArchetypeShareCard({
         try {
             setIsProcessing(true)
             const canvas = await captureCardCanvas()
-            downloadFromCanvas(canvas)
+            const file = await getCanvasFile(canvas)
+            if (!file) throw new Error('image-export-failed')
+            downloadFile(file)
 
             if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
                 const copied = await tryCopyShareUrl()
@@ -474,7 +481,6 @@ function ArchetypeShareCard({
                 text: shareText
             }
             let payload = basePayload
-            const file = await getCanvasFile(canvas)
             if (file) {
                 const filePayload = { ...basePayload, files: [file] }
                 const canShareFile = typeof navigator.canShare !== 'function' || navigator.canShare(filePayload)
@@ -537,6 +543,7 @@ function ArchetypeShareCard({
                             'Download & Share Your Wrapped Card'
                         )}
                     </button>
+                    <a className="archetype-share-card__btn" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer">Post on X</a>
                 </div>
             )}
 

@@ -1,3 +1,4 @@
+import { WRAPPED_YEAR } from '../utils/wrappedYear'
 import { useState, useEffect, useRef } from 'react'
 import Footer from './Footer'
 import UploadModal from './UploadModal'
@@ -390,7 +391,7 @@ function Landing({
             <main className="landing__content">
                 {/* Logo/Title */}
                 <div className="landing__header animate-fade-up">
-                    <span className="landing__year" ref={yearBadgeRef}>2025</span>
+                    <span className="landing__year" ref={yearBadgeRef}>{WRAPPED_YEAR}</span>
                     <h1 className="landing__title text-display">
                         <span className="landing__title-brand" ref={titleBrandRef} data-text="Letterboxd">Letterboxd</span>
                         <br />

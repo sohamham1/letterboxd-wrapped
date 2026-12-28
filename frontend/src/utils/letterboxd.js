@@ -1,9 +1,10 @@
+import { WRAPPED_YEAR } from './wrappedYear'
 /**
  * Client-side Letterboxd Scraper
  * Fetches diary pages directly from the user's browser to bypass server-side IP blocks.
  */
 
-export const fetchUserDiary = async (username, year = 2025, onProgress) => {
+export const fetchUserDiary = async (username, year = WRAPPED_YEAR, onProgress) => {
     const records = [];
     const parser = new DOMParser();
     let page = 1;

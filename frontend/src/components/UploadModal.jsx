@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import JSZip from 'jszip'
 import './UploadModal.css'
 
 function UploadModal({ onClose, onFileUpload, onLoadSample }) {
@@ -59,28 +60,45 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
     const handleDrop = (e) => {
         e.preventDefault()
         setIsDragging(false)
-        
-        const files = e.dataTransfer.files
-        if (files.length > 0) {
-            handleFileSelect(files[0])
-        }
+        handleFileSelect(Array.from(e.dataTransfer.files))
     }
 
-    const handleFileSelect = (file) => {
-        if (file && file.name.endsWith('.zip')) {
-            setSelectedFile(file)
+    const revealSelection = () => requestAnimationFrame(() => document.getElementById('export-dropzone')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+
+    const handleFileSelect = async (files) => {
+        setSelectedFile(null)
+        if (!files.length) return
+        if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
+            setSelectedFile(files[0])
             setStatusMessage('')
-        } else {
-            setStatusKind('error')
-            setStatusMessage('Please select a ZIP file from Letterboxd.')
+            revealSelection()
+            return
         }
+        const diary = files.find(file => /^diary(?:\s*\(\d+\))?\.csv$/i.test(file.name))
+        const profile = files.find(file => /^profile(?:\s*\(\d+\))?\.csv$/i.test(file.name))
+        if (diary) {
+            try {
+                const zip = new JSZip()
+                zip.file('diary.csv', await diary.arrayBuffer())
+                if (profile) zip.file('profile.csv', await profile.arrayBuffer())
+                const data = await zip.generateAsync({ type: 'blob' })
+                setSelectedFile(new File([data], 'letterboxd-export.zip', { type: 'application/zip' }))
+                setStatusMessage('')
+                revealSelection()
+                return
+            } catch {
+                setStatusKind('error')
+                setStatusMessage('Could not open the CSV files. Please try again.')
+                return
+            }
+        }
+        setStatusKind('error')
+        setStatusMessage('Select your Letterboxd ZIP, or diary.csv and optionally profile.csv together.')
     }
 
     const handleFileInput = (e) => {
-        const files = e.target.files
-        if (files.length > 0) {
-            handleFileSelect(files[0])
-        }
+        handleFileSelect(Array.from(e.target.files))
+        e.target.value = ''
     }
 
     const handleUpload = () => {
@@ -117,7 +135,11 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                     <>
                         <div className="upload-modal-header">
                             <h2 className="upload-modal-title">Generate Your Letterboxd Wrapped</h2>
-                            <p className="upload-modal-subtitle">Secure processing • No third-party sharing</p>
+                            <p className="upload-modal-subtitle">Generate your 2026 recap from your export</p>
+                            <div className="upload-quick-actions">
+                                <button type="button" onClick={() => document.getElementById('file-input').click()}>I have my export</button>
+                                <button type="button" onClick={() => setView('samples')}>Try a sample</button>
+                            </div>
                             {statusMessage && (
                                 <p className={`upload-modal-status upload-modal-status--${statusKind}`}>
                                     {statusMessage}
@@ -194,7 +216,7 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                                 <div className="step-text">
                                     <strong>Download the ZIP File</strong>
                                     <p>A ZIP file will start downloading immediately.<br/>
-                                    Let it finish — don't unzip it.</p>
+                                    If your browser extracts it automatically, select diary.csv and optionally profile.csv below.</p>
                                 </div>
                             </div>
 
@@ -204,7 +226,7 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                                     <strong>Upload It Here</strong>
                                     <p>Back on this site:</p>
                                     <ul>
-                                        <li>Upload the ZIP file into the space below</li>
+                                        <li>Upload the ZIP or the extracted diary.csv and profile.csv files below</li>
                                         <li>Sit back — we'll compile your Wrapped for you 🎬✨</li>
                                     </ul>
                                 </div>
@@ -223,6 +245,7 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                         </div>
 
                         <div 
+                            id="export-dropzone"
                             className={`upload-dropzone ${isDragging ? 'dragging' : ''} ${selectedFile ? 'has-file' : ''}`}
                             onDragOver={handleDragOver}
                             onDragLeave={handleDragLeave}
@@ -232,7 +255,8 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                             <input
                                 id="file-input"
                                 type="file"
-                                accept=".zip"
+                                accept=".zip,.csv"
+                                multiple
                                 onChange={handleFileInput}
                                 style={{ display: 'none' }}
                             />
@@ -249,18 +273,20 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                             ) : (
                                 <div className="dropzone-placeholder">
                                     <div className="upload-icon">📁</div>
-                                    <p className="dropzone-text">Drag & drop your Letterboxd ZIP file here</p>
-                                    <p className="dropzone-subtext">or Click to Browse</p>
+                                    <p className="dropzone-text">Drop your Letterboxd ZIP or diary.csv here</p>
+                                    <p className="dropzone-subtext">or click to browse (select profile.csv too for your name)</p>
                                 </div>
                             )}
                         </div>
 
+                        {statusKind === 'error' && statusMessage && <p role="alert" className="privacy-note">{statusMessage}</p>}
+
                         <div className="upload-modal-privacy">
                             <h4>🔐 Your Data = Your Privacy</h4>
                             <ul>
-                                <li>✔️ Your ZIP is sent securely to our wrapped processing API</li>
-                                <li>✔️ Data is used only to generate your wrapped experience</li>
-                                <li>✔️ We do not share your personal export with third parties</li>
+                                <li>✔️ Your ZIP is opened in your browser; only your diary entries, username and optional name are sent to our API</li>
+                                <li>✔️ Diary data is kept in a temporary session that expires after one hour; film metadata is looked up from external sources</li>
+                                <li>✔️ The original ZIP and unrelated CSV files are not uploaded; visit analytics record a hashed username and year</li>
                             </ul>
                             <p className="privacy-note">Upload only your own Letterboxd export.</p>
                         </div>

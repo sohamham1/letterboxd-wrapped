@@ -1,7 +1,8 @@
+import { WRAPPED_YEAR } from '../../../utils/wrappedYear'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import './ActivityHeatmap.css'
 
-function ActivityHeatmap({ data, isVisible, year = 2025 }) {
+function ActivityHeatmap({ data, isVisible, year = WRAPPED_YEAR }) {
     const [selectedDay, setSelectedDay] = useState(null)
     const [hasHorizontalInteracted, setHasHorizontalInteracted] = useState(false)
     const [canScrollHorizontally, setCanScrollHorizontally] = useState(false)

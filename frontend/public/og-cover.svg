@@ -1,20 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Letterboxd Wrapped">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b1220"/>
-      <stop offset="60%" stop-color="#111827"/>
-      <stop offset="100%" stop-color="#0a0a0a"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#60a5fa"/>
-      <stop offset="100%" stop-color="#2563eb"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#bg)"/>
-  <rect x="80" y="80" width="1040" height="470" rx="28" fill="rgba(255,255,255,0.02)" stroke="rgba(96,165,250,0.4)" stroke-width="2"/>
-  <text x="120" y="235" fill="#f59e0b" font-size="40" font-family="Inter,Arial,sans-serif" letter-spacing="8">LETTERBOXD WRAPPED</text>
-  <text x="120" y="340" fill="url(#accent)" font-size="88" font-family="Outfit,Inter,Arial,sans-serif" font-weight="800">Your Cinematic Year</text>
-  <text x="120" y="410" fill="#9ca3af" font-size="36" font-family="Inter,Arial,sans-serif">Upload your data export • Get your yearly recap • Share it</text>
-  <rect x="120" y="455" width="270" height="62" rx="31" fill="url(#accent)"/>
-  <text x="155" y="496" fill="#ffffff" font-size="30" font-family="Inter,Arial,sans-serif" font-weight="700">Get Yours</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs>
+  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101c32"/><stop offset="1" stop-color="#080b14"/></linearGradient>
+  <linearGradient id="blue" x2="1" y2="1"><stop stop-color="#93c5fd"/><stop offset="1" stop-color="#397deb"/></linearGradient>
+  <pattern id="grain" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M0 38L38 0" stroke="#fff" opacity=".025"/></pattern>
+</defs>
+<rect width="1200" height="630" fill="url(#bg)"/><rect width="1200" height="630" fill="url(#grain)"/>
+<rect x="60" y="60" width="1080" height="510" rx="32" fill="none" stroke="#34527e" stroke-width="2"/>
+<g font-family="DejaVu Sans">
+<text x="112" y="152" fill="#f5b34d" font-size="28" font-weight="bold" letter-spacing="4">YOUR CINEMATIC YEAR, UNWRAPPED</text>
+<text x="112" y="268" fill="#f8fafc" font-size="66" font-weight="bold">Letterboxd Wrapped</text>
+<text x="100" y="435" fill="url(#blue)" font-size="177" font-weight="bold">2026</text>
+<text x="115" y="502" fill="#b5c6df" font-size="28">Your films. Your taste. Your year in cinema.</text>
+<g transform="translate(910 330)"><rect width="162" height="134" rx="14" fill="#1f3557" stroke="#497ed0" stroke-width="2"/><path d="M65 35l42 32-42 32z" fill="#93c5fd"/></g>
+<text x="115" y="540" fill="#8298b7" font-size="18">Fan-made • Generate your free recap</text>
+</g></svg>

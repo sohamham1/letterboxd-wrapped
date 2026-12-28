@@ -115,8 +115,8 @@ def generate_profile_zip(profile_id, username, real_name, bio, pronoun, target_s
     watched_dict = {}  # (name, year) -> earliest_date
     ratings_dict = {}   # (name, year) -> (rating_val, date)
     
-    # Determine movies count per year 2020-2025
-    years = list(range(2020, 2026))
+    # Determine movies count per year 2020-2026
+    years = list(range(2020, 2027))
     
     for watch_year in years:
         # Determine watch count for this year
@@ -136,7 +136,7 @@ def generate_profile_zip(profile_id, username, real_name, bio, pronoun, target_s
         start_date = datetime(watch_year, 1, 1)
         
         # Streak configuration (for Binge Watcher Pat)
-        has_streak = target_stats.get('has_streak', False) and watch_year == 2025
+        has_streak = target_stats.get('has_streak', False) and watch_year == 2026
         streak_dates = []
         if has_streak:
             # Generate a 15-day streak starting mid-year
@@ -145,7 +145,7 @@ def generate_profile_zip(profile_id, username, real_name, bio, pronoun, target_s
                 streak_dates.append(streak_start + timedelta(days=i))
         
         # Binge configuration
-        has_binge = target_stats.get('has_binge', False) and watch_year == 2025
+        has_binge = target_stats.get('has_binge', False) and watch_year == 2026
         binge_date = None
         if has_binge:
             binge_date = datetime(watch_year, 10, 31)  # Halloween binge!
@@ -209,8 +209,8 @@ def generate_profile_zip(profile_id, username, real_name, bio, pronoun, target_s
                 movie = random.choice(pool_general)
             selected_movies.append(movie)
             
-        # For Arthouse Sara, let's force 6 films by Wes Anderson and 6 by Denis Villeneuve in 2025
-        if 'sara' in profile_id and watch_year == 2025:
+        # For Arthouse Sara, let's force 6 films by Wes Anderson and 6 by Denis Villeneuve in 2026
+        if 'sara' in profile_id and watch_year == 2026:
             # Replace some selected movies with Villeneuve/Anderson titles
             villeneuve_films = [m for m in eligible_movies if any(k in m['name'].lower() for k in ["dune", "arrival", "blade runner 2049"])]
             anderson_films = [m for m in eligible_movies if any(k in m['name'].lower() for k in ["grand budapest", "royal tenenbaums", "stardust"])]

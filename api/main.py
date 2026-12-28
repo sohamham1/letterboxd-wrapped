@@ -11,6 +11,7 @@ import statistics
 import html as html_lib
 import unicodedata
 from pathlib import Path
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 import threading
@@ -55,7 +56,8 @@ class WrappedVisitMetric(BaseModel):
     year: Optional[int] = None
 
 YEAR_RANGE_START = 2020
-YEAR_RANGE_END = 2025
+WRAPPED_YEAR = 2026
+YEAR_RANGE_END = WRAPPED_YEAR
 UPLOAD_SESSION_TTL_SECONDS = 60 * 60
 upload_sessions: Dict[str, Dict[str, Any]] = {}
 metrics_lock = threading.Lock()
@@ -65,6 +67,7 @@ metrics_cache: Dict[str, Any] = {
     "totalWrappedGenerations": 0,
     "uniqueUsers": {},
     "events": [],
+    "processing": {"success": 0, "failure": 0, "totalDurationMs": 0},
     "flavorBaseline": {
         "profiles": [],
         "histByYear": {}
@@ -184,10 +187,12 @@ async def metrics_summary(
         total_generations = int(metrics_cache.get("totalWrappedGenerations", 0))
         events = metrics_cache.get("events", [])
         last_30 = events[-30:]
+        processing = dict(metrics_cache.get("processing", {}))
     return {
         "totalWrappedGenerations": total_generations,
         "uniqueWrappedUsers": unique_count,
-        "recentEvents": last_30
+        "recentEvents": last_30,
+        "processing": processing
     }
 
 
@@ -280,7 +285,7 @@ def _env_bool(name: str, default: bool = False) -> bool:
 # keep heavy enrichment bounded so we can always return a wrapped payload.
 REQUEST_SOFT_DEADLINE_SECONDS = _env_float(
     "REQUEST_SOFT_DEADLINE_SECONDS",
-    52.0 if IS_VERCEL else 180.0
+    40.0 if IS_VERCEL else 180.0
 )
 MIN_SECONDS_FOR_POSTER_SCRAPE = _env_float(
     "MIN_SECONDS_FOR_POSTER_SCRAPE",
@@ -822,6 +827,16 @@ def _title_match_keys(title: str):
 def is_placeholder_poster_url(url: str) -> bool:
     return bool(url) and "empty-poster" in url
 
+def _is_letterboxd_uri(value: Optional[str]) -> bool:
+    if not value:
+        return False
+    try:
+        url = urlsplit(value)
+        return url.scheme == "https" and url.hostname in {"boxd.it", "letterboxd.com", "www.letterboxd.com"} and not url.username and not url.password and url.port in (None, 443)
+    except ValueError:
+        return False
+
+
 def _film_url_candidates(slug: str, source_url: Optional[str] = None) -> List[str]:
     """
     Build resilient Letterboxd film URL candidates for scraping.
@@ -845,8 +860,8 @@ def _film_url_candidates(slug: str, source_url: Optional[str] = None) -> List[st
         seen.add(key)
         candidates.append(normalized)
 
-    if source_url:
-        if "boxd.it" in source_url:
+    if _is_letterboxd_uri(source_url):
+        if urlsplit(source_url).hostname == "boxd.it":
             _add(source_url)
         elif "/film/" in source_url:
             try:
@@ -1194,7 +1209,7 @@ def lookup_imdb_metadata(title, year):
     return res.get((title, year))
 
 
-async def scrape_letterboxd_summary_hours(username: str, year: int = 2025):
+async def scrape_letterboxd_summary_hours(username: str, year: int = WRAPPED_YEAR):
     """
     Scrape total runtime hours from Letterboxd summary page.
     Returns (hours, source) or (None, None) if failed.
@@ -1232,7 +1247,7 @@ def _entry_year(entry: dict) -> Optional[int]:
     if not date_str:
         return None
     try:
-        return int(date_str[:4])
+        return datetime.strptime(date_str, "%Y-%m-%d").year if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str) else None
     except Exception:
         return None
 
@@ -1270,7 +1285,7 @@ async def calculate_stats(
     username: str,
     real_name: str,
     all_entries: List[dict],
-    target_year: int = 2025,
+    target_year: int = WRAPPED_YEAR,
     request_id: Optional[str] = None
 ):
     """Shared logic to calculate stats from a list of diary entries"""
@@ -1317,7 +1332,7 @@ async def calculate_stats(
         if not m:
             return True
         # Trigger IMDb lookup if critical metadata is missing
-        if not m.get("runtime"):
+        if not m.get("runtime") or str(m.get("runtime_source", "")).startswith("fallback_"):
             return True
         if not m.get("genres"):
             return True
@@ -1357,16 +1372,24 @@ async def calculate_stats(
         f"(cache size={len(movie_cache)})"
     )
     if to_fetch:
-        imdb = batch_lookup_imdb_metadata([(e['name'], e['release']) for e in to_fetch])
+        try:
+            imdb = await asyncio.wait_for(
+                asyncio.to_thread(batch_lookup_imdb_metadata, [(e['name'], e['release']) for e in to_fetch]),
+                timeout=18 if IS_VERCEL else 90,
+            )
+        except Exception as exc:
+            logger.warning(f"[req={request_id}] IMDb enrichment unavailable: {type(exc).__name__}")
+            imdb = {}
         logger.info(f"[req={request_id}] IMDb lookup returned {len(imdb)} results")
         imdb_miss_count = 0
         for e in to_fetch:
             res = imdb.get((e['name'], e['release']))
             if res:
                 movie_cache[e['slug']] = {
+                    **movie_cache.get(e['slug'], {}),
                     "title": e['name'], "runtime": res["runtime"], "genres": res["genres"],
                     "release": e['release'], "directors": res["directors"], "actors": res["actors"],
-                    "poster": None, "rating": e['rating'], "source": "imdb",
+                    "poster": movie_cache.get(e['slug'], {}).get("poster"), "source": "imdb", "runtime_source": res.get("runtime_source") or "imdb",
                     "actors_limit": MAX_ACTOR_CREDITS
                 }
             else:
@@ -1376,26 +1399,9 @@ async def calculate_stats(
             logger.info(f"[req={request_id}] IMDb misses={imdb_miss_count}")
     logger.info(f"[req={request_id}] IMDb lookup took {time.time()-tb:.2f}s")
     
-    # B2. Scrape hours from Letterboxd summary (robust multi-strategy)
+    # Use the uploaded diary snapshot for runtime totals. Live account summaries can
+    # reflect watches after the export or unrelated sample usernames.
     total_hours_scraped = 0
-    try:
-        scraped_hours, scraped_source = await scrape_letterboxd_summary_hours(username, target_year)
-        if scraped_hours and scraped_hours > 0:
-            total_hours_scraped = int(scraped_hours)
-            logger.info(f"[{username}] Scraped hours from Letterboxd: {total_hours_scraped} [{scraped_source}]")
-        else:
-            # Retry once and parse with shared HTML extractor for transient page variants.
-            async with AsyncSession(impersonate="chrome") as session:
-                session.headers.update(HEADERS)
-                url = f"https://letterboxd.com/{username}/year/{target_year}/summary/"
-                r = await _fetch_with_retry(session, url, timeout=10, allow_redirects=True)
-                if r.status_code == 200:
-                    retry_hours, retry_source = _extract_summary_hours_from_html(r.text, year_hint=target_year)
-                    if retry_hours and retry_hours > 0:
-                        total_hours_scraped = int(retry_hours)
-                        logger.info(f"[{username}] Scraped hours from Letterboxd: {total_hours_scraped} [{retry_source}_retry]")
-    except Exception as e:
-        logger.warning(f"[{username}] Failed to scrape hours: {e}")
 
     # C. Poster Scrape (Concurrency limited)
     unique_entries = sorted(
@@ -1722,7 +1728,13 @@ async def calculate_stats(
                         logger.warning(f"[SCRAPE] Error scraping {slug}: {e}")
                         return slug, None
 
-            p_results = await asyncio.gather(*[fetch_poster_data(s) for s in needs_scrape], return_exceptions=True)
+            tasks = [asyncio.create_task(fetch_poster_data(s)) for s in needs_scrape]
+            done, pending = await asyncio.wait(tasks, timeout=max(0.1, scrape_deadline_ts - time.time()))
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            p_results = [task.result() if not task.exception() else task.exception() for task in tasks if task in done and not task.cancelled()]
             actors_found = 0
             total_actors_count = 0
             scrape_exceptions = 0
@@ -1805,6 +1817,8 @@ async def calculate_stats(
         m = movie_cache.get(e['slug'], {})
         runtime = _parse_runtime_minutes(m.get('runtime'))
         runtime_source = m.get('runtime_source', 'unknown')
+        if str(runtime_source).startswith('fallback_'):
+            runtime = None
         genres_list = m.get('genres', [])
         year = m.get('release') or e.get('release')
 
@@ -1828,14 +1842,14 @@ async def calculate_stats(
         runtime_source_counts[runtime_source] = runtime_source_counts.get(runtime_source, 0) + 1
         
         # Track runtime source in cache for future reference
-        if e['slug'] in movie_cache:
+        if e['slug'] in movie_cache and not str(runtime_source).startswith('fallback_'):
             movie_cache[e['slug']]['runtime'] = runtime
             movie_cache[e['slug']]['runtime_source'] = runtime_source
         for d in m.get('directors', []): dirs[d] = dirs.get(d, 0) + 1
         for a in m.get('actors', []): actors_count[a] = actors_count.get(a, 0) + 1
         for g in m.get('genres', []): genres[g] = genres.get(g, 0) + 1
-        if m.get('release'):
-            dec = f"{(m['release'] // 10) * 10}s"
+        if year:
+            dec = f"{(int(year) // 10) * 10}s"
             decades[dec] = decades.get(dec, 0) + 1
         if e.get('date'):
             activity[e['date']] = activity.get(e['date'], 0) + 1
@@ -1977,7 +1991,7 @@ async def calculate_stats(
     # So first entry [0] is the FIRST film of the year, last entry [-1] is the LAST film
     start_film = all_entries[0] if all_entries else None   # First film of year
     end_film = all_entries[-1] if all_entries else None    # Last film of year
-    best_films = sorted(all_entries, key=lambda x: _safe_rating_value(x.get('rating')), reverse=True)
+    best_films = sorted((e for e in all_entries if _safe_rating_value(e.get("rating")) > 0), key=lambda x: _safe_rating_value(x.get("rating")), reverse=True)
     best_film = best_films[0] if best_films else None
     
     month_counts = {}
@@ -2219,8 +2233,14 @@ async def calculate_stats(
     peak_month_slug = month_samples.get(peak_month) if month_samples else None
     peak_month_film = next((e for e in all_entries if e.get('slug') == peak_month_slug), None) if peak_month_slug else None
 
+    best_by_slug = {}
+    for e in all_entries:
+        score = _safe_rating_value(e.get("rating"))
+        if score > 0 and (e["slug"] not in best_by_slug or score > _safe_rating_value(best_by_slug[e["slug"]].get("rating"))):
+            best_by_slug[e["slug"]] = e
     rated_entries = [_safe_rating_value(e.get('rating')) for e in all_entries if _safe_rating_value(e.get('rating')) > 0]
 
+    metadata_status, metadata_source = ("ok", "github_release" if DB_SOURCE == "github_release" else "local_db") if _db_ready else ("unavailable", "none")
     result = {
         "username": username, "real_name": real_name, "year": target_year,
         "stats": {
@@ -2247,7 +2267,7 @@ async def calculate_stats(
             {"title": f["name"], "year": f["release"], "rating": _safe_rating_value(f.get("rating")) / 2,
                 "posterUrl": movie_cache.get(f["slug"], {}).get("poster")}
             for f in sorted(
-                {e["slug"]: e for e in all_entries}.values(),
+                best_by_slug.values(),
                 key=lambda x: _safe_rating_value(x.get("rating")),
                 reverse=True
             )[:10]
@@ -2261,16 +2281,16 @@ async def calculate_stats(
         "activityData": [{"date": k, "count": v, "movies": activity_movies.get(k, [])} for k, v in activity.items()],
         "quirkyStats": final_quirky,
         "narrative": [
-            {"month": "January", "title": "The First Frame", "description": f"You kicked off {target_year} with {start_film['name']}.", 
+            {"month": datetime.strptime(start_film["date"], "%Y-%m-%d").strftime("%B"), "title": "The First Frame", "description": f"You kicked off {target_year} with {start_film['name']}.", 
                 "poster": movie_cache.get(start_film['slug'], {}).get('poster') if start_film else None,
                 "movieTitle": start_film['name'] if start_film else None},
             {"month": peak_month, "title": "Binge Watching", "description": f"This was your busiest month for cinema.",
                 "poster": movie_cache.get(peak_month_slug, {}).get('poster') if peak_month_slug else None,
                 "movieTitle": peak_month_film['name'] if peak_month_film else None},
-            {"month": "Peak Cinema", "title": "Masterpiece", "description": f"You were mesmerized by {best_film['name']}.",
+            {"month": "Peak Cinema", "title": "Masterpiece", "description": f"You were mesmerized by {best_film['name']}." if best_film else "You didn’t record a star rating this year.",
                 "poster": movie_cache.get(best_film['slug'], {}).get('poster') if best_film else None,
                 "movieTitle": best_film['name'] if best_film else None},
-            {"month": "December", "title": "The Final Cut", "description": f"You brought the year home with {end_film['name']}.",
+            {"month": datetime.strptime(end_film["date"], "%Y-%m-%d").strftime("%B"), "title": "The Final Cut", "description": f"You brought the year home with {end_film['name']}.",
                 "poster": movie_cache.get(end_film['slug'], {}).get('poster') if end_film else None,
                 "movieTitle": end_film['name'] if end_film else None}
         ],
@@ -2298,8 +2318,8 @@ async def calculate_stats(
                 for i in range(7)
             ]
         },
-        "metadataStatus": get_db_metadata_context()[0],
-        "metadataSource": get_db_metadata_context()[1]
+        "metadataStatus": metadata_status,
+        "metadataSource": metadata_source
     }
 
     # Diagnostics kept in logs only; do not leak detailed internals to user payload.
@@ -2329,7 +2349,7 @@ async def get_wrapped_data(username: str):
     logger.info(f"Request for {username} (v{DEPLOY_VERSION})")
     try:
         if not IS_VERCEL:
-            user_cache_file = CACHE_DIR / f"user_{username}.json"
+            user_cache_file = CACHE_DIR / f"user_{username}_{WRAPPED_YEAR}.json"
             if user_cache_file.exists():
                 file_time = datetime.fromtimestamp(user_cache_file.stat().st_mtime)
                 if datetime.now() - file_time < timedelta(hours=24):
@@ -2347,7 +2367,7 @@ async def get_wrapped_data(username: str):
             session.headers.update(HEADERS)
             
             # A. Fetch Diary Pages & Real Name
-            pages_tasks = [session.get(f"https://letterboxd.com/{username}/diary/for/2025/page/{p}/", timeout=10) for p in range(1, 11)]
+            pages_tasks = [session.get(f"https://letterboxd.com/{username}/diary/for/{WRAPPED_YEAR}/page/{p}/", timeout=10) for p in range(1, 11)]
             profile_task = session.get(f"https://letterboxd.com/{username}/", timeout=10)
             
             responses = await asyncio.gather(*pages_tasks, profile_task, return_exceptions=True)
@@ -2440,18 +2460,19 @@ async def get_wrapped_data(username: str):
                             if len(parts) >= idx + 4:
                                 current_date = f"{parts[idx+1]}-{parts[idx+2]}-{parts[idx+3]}"
                     
-                    all_entries.append({"slug": slug, "name": title, "release": rel, "rating": rating, "date": current_date})
+                    if current_date:
+                        all_entries.append({"slug": slug, "name": title, "release": rel, "rating": rating, "date": current_date})
 
             if not all_entries:
                 if not isinstance(profile_res, Exception) and profile_res.status_code == 404: 
                     raise HTTPException(status_code=404, detail="User not found")
-                return {"username": username, "status": "no_films_in_2025"}
+                return {"username": username, "status": "no_films_in_year", "year": WRAPPED_YEAR}
 
             logger.info(f"[{username}] Diary fetch & parse took {time.time()-t_start:.2f}s")
         
         # 4. Final Processing & Stats
         # calculate_stats now handles IMDb lookup and scraping internally with better logic
-        result = await calculate_stats(username, real_name, all_entries)
+        result = await calculate_stats(username, real_name, _filter_entries_by_year(all_entries, WRAPPED_YEAR), WRAPPED_YEAR)
         
         if not IS_VERCEL:
             with open(user_cache_file, 'w') as f: json.dump(result, f)
@@ -2462,7 +2483,7 @@ async def get_wrapped_data(username: str):
         import traceback; print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=str(e))
 async def _resolve_boxd_urls_concurrently(entries_dicts):
-    shortlinks = list({e['uri'] for e in entries_dicts if e.get('uri') and 'boxd.it' in e['uri']})
+    shortlinks = list({e['uri'] for e in entries_dicts if _is_letterboxd_uri(e.get('uri')) and urlsplit(e['uri']).hostname == 'boxd.it'})
     if not shortlinks:
         return
         
@@ -2496,12 +2517,24 @@ async def _resolve_boxd_urls_concurrently(entries_dicts):
                     except Exception as e:
                         pass
             
-            await asyncio.gather(*(fetch(url) for url in to_fetch))
+            try:
+                await asyncio.wait_for(asyncio.gather(*(fetch(url) for url in to_fetch)), timeout=6 if IS_VERCEL else 30)
+            except asyncio.TimeoutError:
+                logger.warning("Shortlink resolution reached time budget; proceeding with title-based metadata.")
             save_shortlink_cache(shortlink_cache)
 
     for e in entries_dicts:
         if e.get('uri') in resolved:
             e['slug'] = resolved[e.get('uri')]
+
+def _record_processing(success: bool, start: float):
+    with metrics_lock:
+        counts = metrics_cache.setdefault("processing", {"success": 0, "failure": 0, "totalDurationMs": 0})
+        key = "success" if success else "failure"
+        counts[key] = int(counts.get(key, 0)) + 1
+        counts["totalDurationMs"] = int(counts.get("totalDurationMs", 0)) + round((time.monotonic() - start) * 1000)
+        _save_metrics()
+
 
 @app.post("/api/user/{username}/process")
 async def process_uploaded_data(username: str, data: ScrapedData, request: Request):
@@ -2509,6 +2542,8 @@ async def process_uploaded_data(username: str, data: ScrapedData, request: Reque
     Process uploaded Letterboxd data export.
     Converts the upload format to the internal format and calculates stats.
     """
+    started = time.monotonic()
+    _check_rate_limit(request, "wrapped-process")
     request_id = _request_id_from_request(request)
     logger.info(f"[req={request_id}] process upload start user={username} entries={len(data.entries)}")
     try:
@@ -2532,10 +2567,14 @@ async def process_uploaded_data(username: str, data: ScrapedData, request: Reque
             return slug
         
         for entry in data.entries:
+            if not entry.film_name.strip() or _entry_year({"date": entry.watched_date}) is None:
+                _raise_api_error(400, "INVALID_DIARY", "The diary contains an invalid film name or watched date. Please export it again.")
+            if entry.rating is not None and (not 1 <= entry.rating <= 10 or entry.rating != int(entry.rating)):
+                _raise_api_error(400, "INVALID_DIARY", "The diary contains an invalid star rating. Please export it again.")
             # Extract slug from letterboxd_uri
             slug = None
-            if entry.letterboxd_uri:
-                if 'boxd.it' in entry.letterboxd_uri:
+            if _is_letterboxd_uri(entry.letterboxd_uri):
+                if urlsplit(entry.letterboxd_uri).hostname == 'boxd.it':
                     # For boxd.it short URLs, use film name as slug
                     slug = name_to_slug(entry.film_name, entry.film_year)
                 elif '/film/' in entry.letterboxd_uri:
@@ -2561,7 +2600,7 @@ async def process_uploaded_data(username: str, data: ScrapedData, request: Reque
                 'rating': entry.rating if entry.rating is not None else None,
                 'date': entry.watched_date,
                 'rewatch': entry.rewatch,
-                'uri': entry.letterboxd_uri
+                'uri': entry.letterboxd_uri if _is_letterboxd_uri(entry.letterboxd_uri) else None
             })
         
         available_years = sorted(
@@ -2579,7 +2618,7 @@ async def process_uploaded_data(username: str, data: ScrapedData, request: Reque
                 f"No diary entries found between {YEAR_RANGE_START} and {YEAR_RANGE_END}"
             )
 
-        default_year = 2025 if 2025 in available_years else available_years[-1]
+        default_year = WRAPPED_YEAR if WRAPPED_YEAR in available_years else available_years[-1]
         default_entries = _filter_entries_by_year(entries_dicts, default_year)
         
         # Resolve shortlinks before stats calculation to fix cache misses
@@ -2607,10 +2646,13 @@ async def process_uploaded_data(username: str, data: ScrapedData, request: Reque
             f"[req={request_id}] process upload done user={username} defaultYear={default_year} "
             f"availableYears={available_years}"
         )
+        _record_processing(True, started)
         return response_payload
     except HTTPException:
+        _record_processing(False, started)
         raise
     except Exception as e:
+        _record_processing(False, started)
         import traceback
         tb = traceback.format_exc()
         print("="*80)
@@ -2623,6 +2665,7 @@ async def process_uploaded_data(username: str, data: ScrapedData, request: Reque
 
 @app.post("/api/user/{username}/process/year")
 async def process_uploaded_data_for_year(username: str, data: YearRequest, request: Request):
+    _check_rate_limit(request, "wrapped-year")
     request_id = _request_id_from_request(request)
     logger.info(f"[req={request_id}] process year start user={username} year={data.year}")
     _cleanup_upload_sessions()

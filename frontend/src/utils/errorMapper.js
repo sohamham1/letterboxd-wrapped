@@ -24,7 +24,8 @@ export function mapErrorToUserMessage(errorCode, fallbackMessage, context = '') 
     const key = String(errorCode || '').toUpperCase()
     const map = {
         SESSION_EXPIRED: 'Your session expired. Please re-upload your ZIP and try again.',
-        NO_YEAR_DATA: context ? `No logs were found for ${context}.` : 'No logs were found for that year.',
+        INVALID_DIARY: 'Your diary contains invalid dates, film names or ratings. Please try a fresh Letterboxd export.',
+        NO_YEAR_DATA: context ? `No logs were found for ${context}.` : fallbackMessage || 'No logs were found for that year.',
         POSTER_FETCH_PARTIAL: 'Some posters could not be fetched. Try reloading and re-uploading your ZIP.',
         RATE_LIMITED: 'Too many requests right now. Please wait a moment and retry.',
         PROCESSING_FAILED: 'Could not process your ZIP this time. Please try again.',

@@ -1,3 +1,4 @@
+import { WRAPPED_YEAR } from '../../utils/wrappedYear'
 import React from 'react'
 import ArchetypeShareCard from './ArchetypeShareCard'
 import { getCinematicArchetype } from './archetypeSystem'
@@ -14,7 +15,7 @@ function PersonalityArchetype({
     topFilms = [],
     topDirectors = [],
     topActors = [],
-    year = 2025,
+    year = WRAPPED_YEAR,
     username = '',
     archetype: archetypeOverride = null,
     shareStats: shareStatsOverride = null,

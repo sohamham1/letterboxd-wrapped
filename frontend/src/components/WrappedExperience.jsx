@@ -1,3 +1,4 @@
+import { WRAPPED_YEAR } from '../utils/wrappedYear'
 import { useRef, useEffect, useState } from 'react'
 import Hero from './sections/Hero'
 import StatCard from './sections/StatCard'
@@ -21,7 +22,7 @@ import './WrappedExperience.css'
 function WrappedExperience({
     userData,
     onReset,
-    currentYear = 2025,
+    currentYear = WRAPPED_YEAR,
     availableYears = [],
     onSelectYear,
     isYearLoading = false,

@@ -611,3 +611,16 @@
     transform: translateX(-2px);
 }
 
+
+/* Ensure short mobile viewports, touch targets and long filenames remain usable. */
+@media (max-width: 768px) {
+    .upload-modal-overlay { padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+    .upload-modal-content { max-height: calc(100dvh - 36px); overscroll-behavior: contain; }
+    .upload-modal-header { padding-right: 32px; }
+    .upload-modal-close { top: 12px; right: 8px; width: 44px; height: 44px; }
+    .upload-btn, .samples-trigger-btn { min-height: 44px; }
+    .file-name { overflow-wrap: anywhere; }
+}
+
+.upload-quick-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.upload-quick-actions button { min-height: 44px; border: 1px solid #36547b; background: #172840; color: #e4efff; border-radius: 10px; padding: 8px 14px; cursor: pointer; }

@@ -1,3 +1,4 @@
+import { WRAPPED_YEAR } from '../../utils/wrappedYear'
 import React, { useRef } from 'react'
 import html2canvas from 'html2canvas'
 import { getCinematicArchetype } from './PersonalityArchetype'
@@ -5,7 +6,7 @@ import './ShareCard.css'
 
 function ShareCard({ userData }) {
     const cardRef = useRef(null)
-    const activeYear = userData?.year || 2025
+    const activeYear = userData?.year || WRAPPED_YEAR
     const archetype = getCinematicArchetype({
         stats: userData.stats,
         flavor: userData.flavorProfile,

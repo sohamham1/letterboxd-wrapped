@@ -97,7 +97,7 @@ const scrapePage = async (username, year, page) => {
 
 app.get('/api/user/:username', async (req, res) => {
     const { username } = req.params;
-    const year = 2025; // Hardcoded for now, could be param
+    const year = 2026; // Current Wrapped edition
 
     try {
         let allEntries = [];

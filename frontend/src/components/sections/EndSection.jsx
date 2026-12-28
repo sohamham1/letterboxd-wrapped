@@ -1,3 +1,4 @@
+import { WRAPPED_YEAR } from '../../utils/wrappedYear'
 import React, { useEffect, useState } from 'react'
 import ArchetypeShareCard from './ArchetypeShareCard'
 import { getCinematicArchetype } from './archetypeSystem'
@@ -6,7 +7,7 @@ function EndSection({
     userData,
     archetype: archetypeOverride = null,
     shareStats: shareStatsOverride = null,
-    currentYear = 2025,
+    currentYear = WRAPPED_YEAR,
     availableYears = [],
     onSelectYear,
     isYearLoading = false,

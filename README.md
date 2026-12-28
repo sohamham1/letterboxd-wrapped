@@ -22,10 +22,10 @@ Unlock dynamically generated personality badges based on your actual habits:
 - *Binge Champion* · *Rewatch Devotee* · *Nolan Enthusiast* · and many more
 
 ### 📅 Multi-Year Support
-Switch between years (2020–2025) to compare your stats and track how your taste evolved.
+Switch between years (2020–2026) to compare your stats and track how your taste evolved.
 
 ### 🍿 No Letterboxd Data? Try a Sample Profile
-Don't have an export ZIP handy? Open the upload dialog and explore **5 hand-crafted movie-goer personas** with realistic log histories spanning 2020–2025:
+Don't have an export ZIP handy? Open the upload dialog and explore **5 hand-crafted movie-goer personas** with realistic log histories spanning 2020–2026:
 
 | Profile | Username | Personality |
 |---|---|---|
@@ -39,7 +39,7 @@ Don't have an export ZIP handy? Open the upload dialog and explore **5 hand-craf
 Save and share your Wrapped cards as downloadable images directly from the browser.
 
 ### 🔒 Privacy First
-Your ZIP is processed locally and is never stored or shared with third parties.
+The ZIP is opened in your browser. The app sends your username, optional name and parsed diary entries to its API for calculations and film metadata lookups. The API keeps a temporary in-memory upload session (expires after one hour); visit analytics record a hashed username and year. The raw ZIP and unrelated CSVs are not uploaded.
 
 ---
 
@@ -48,7 +48,7 @@ Your ZIP is processed locally and is never stored or shared with third parties.
 1. Sign into [Letterboxd](https://letterboxd.com) in your browser.
 2. Go to [**Settings → Import & Export**](https://letterboxd.com/settings/data/).
 3. Click **Export your data**, then confirm with **Export Data**.
-4. Wait for the ZIP to download — **don't unzip it**.
+4. Wait for the ZIP to download. If your browser automatically extracts it, select the diary.csv and optional profile.csv files instead.
 5. Drag the ZIP into the upload dropzone on the site and hit **Generate My Wrapped**!
 
 > **Mobile users:** Open the export link in your phone's browser (Safari/Chrome), not the Letterboxd app, to avoid redirect loops.

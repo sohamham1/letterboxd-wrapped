@@ -1,10 +1,26 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import JSZip from 'jszip'
+import { WRAPPED_YEAR } from './utils/wrappedYear'
 import Papa from 'papaparse'
 import Landing from './components/Landing'
-import WrappedExperience from './components/WrappedExperience'
 import { mapErrorToUserMessage, parseApiError } from './utils/errorMapper'
 import './App.css'
+
+const WrappedExperience = lazy(() => import('./components/WrappedExperience'))
+
+async function requestWithTimeout(url, options = {}, timeoutMs = 65000) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+        return await fetch(url, { ...options, signal: controller.signal })
+    } catch (error) {
+        if (error?.name === 'AbortError') throw new Error('Generating your Wrapped took too long. Please retry in a moment.')
+        throw error
+    } finally {
+        clearTimeout(timeout)
+    }
+}
+
 
 function App() {
     const [userData, setUserData] = useState(null)
@@ -12,7 +28,7 @@ function App() {
     const [error, setError] = useState(null)
     const [sessionId, setSessionId] = useState(null)
     const [availableYears, setAvailableYears] = useState([])
-    const [currentYear, setCurrentYear] = useState(2025)
+    const [currentYear, setCurrentYear] = useState(WRAPPED_YEAR)
     const [wrappedByYear, setWrappedByYear] = useState({})
     const [activeUsername, setActiveUsername] = useState('')
     const [isYearLoading, setIsYearLoading] = useState(false)
@@ -67,7 +83,8 @@ function App() {
 
         try {
             const zip = await JSZip.loadAsync(file)
-            const diaryFile = zip.file('diary.csv')
+            const findExportFile = (name) => zip.file(name) || zip.file(new RegExp(`(^|/)${name.replace('.', '\\.')}$`, 'i')).find(file => !file.name.startsWith('__MACOSX/'))
+            const diaryFile = findExportFile('diary.csv')
             if (!diaryFile) {
                 throw new Error('diary.csv not found in the ZIP file. Please make sure you uploaded the correct Letterboxd export.')
             }
@@ -78,16 +95,19 @@ function App() {
                 header: true,
                 skipEmptyLines: true,
             })
-            if (parsedDiary.errors.length > 0) {
-                console.error('CSV parsing errors:', parsedDiary.errors)
+            if (parsedDiary.errors.length > 0 || !parsedDiary.meta.fields?.includes('Name') || !parsedDiary.meta.fields?.some(field => field === 'Watched Date' || field === 'Date')) {
+                throw new Error('The diary CSV is invalid. Please use the original Letterboxd diary.csv export.')
             }
             const diaryEntries = parsedDiary.data
+            if (diaryEntries.some(entry => entry.Rating?.trim() && (!Number.isFinite(Number(entry.Rating)) || Number(entry.Rating) < 0.5 || Number(entry.Rating) > 5 || !Number.isInteger(Number(entry.Rating) * 2)))) {
+                throw new Error('The diary contains an invalid rating. Please use a fresh Letterboxd export.')
+            }
             setUploadProgress('parsing', 38)
 
             let username = 'user'
             let realName = ''
             try {
-                const profileFile = zip.file('profile.csv')
+                const profileFile = findExportFile('profile.csv')
                 if (profileFile) {
                     const profileText = await profileFile.async('text')
                     const parsedProfile = Papa.parse(profileText, {
@@ -114,14 +134,14 @@ function App() {
                     film_name: entry.Name,
                     film_year: entry.Year,
                     watched_date: entry['Watched Date'] || entry['Date'],
-                    rating: entry.Rating ? parseFloat(entry.Rating) * 2 : null,
+                    rating: entry.Rating?.trim() ? Number(entry.Rating) * 2 : null,
                     rewatch: entry.Rewatch === 'Yes',
                     letterboxd_uri: entry['Letterboxd URI'],
                 }))
-            const entries2025Count = entriesAll.filter((entry) =>
-                String(entry.watched_date || '').startsWith('2025-')
+            const entriesTargetYearCount = entriesAll.filter((entry) =>
+                String(entry.watched_date || '').startsWith(`${WRAPPED_YEAR}-`)
             ).length
-            setShowLoadingMilestones(entries2025Count >= 120)
+            setShowLoadingMilestones(entriesTargetYearCount >= 120)
 
             if (entriesAll.length === 0) {
                 setError("Couldn't find any logged films in this export.")
@@ -134,7 +154,7 @@ function App() {
             setUploadContext({ username, realName, entries: entriesAll })
             setUploadProgress('uploading', 56)
 
-            const responsePromise = fetch(`/api/user/${username}/process`, {
+            const responsePromise = requestWithTimeout(`/api/user/${encodeURIComponent(username)}/process`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -152,6 +172,7 @@ function App() {
             clearLoadingProgressTimer()
             setUploadProgress('finalizing', 94)
             if (!response.ok) {
+                if (response.status >= 500 && !responseText.trim().startsWith("{")) throw new Error("Our server could not finish generating your Wrapped. Please retry in a moment.")
                 const parsed = parseApiError(responseText, 'Failed to process your data')
                 throw new Error(mapErrorToUserMessage(parsed.errorCode, parsed.message))
             }
@@ -159,7 +180,7 @@ function App() {
             const result = JSON.parse(responseText)
 
             if (result.wrapped && result.sessionId) {
-                const initYear = result.defaultYear || result.wrapped.year || 2025
+                const initYear = result.defaultYear || result.wrapped.year || WRAPPED_YEAR
                 const years = result.availableYears || [initYear]
                 setSessionId(result.sessionId)
                 setAvailableYears(years)
@@ -167,14 +188,14 @@ function App() {
                 setWrappedByYear({ [initYear]: result.wrapped })
                 setUserData(result.wrapped)
                 setActiveUsername(username)
-                if (!years.includes(2025) && initYear !== 2025) {
-                    setYearFallbackNotice(`No logs found for 2025 — showing your latest available year: ${initYear}.`)
+                if (!years.includes(WRAPPED_YEAR) && initYear !== WRAPPED_YEAR) {
+                    setYearFallbackNotice(`No logs found for ${WRAPPED_YEAR} — showing your latest available year: ${initYear}.`)
                 } else {
                     setYearFallbackNotice('')
                 }
                 trackWrappedVisit(username, initYear)
             } else {
-                const fallbackYear = result.year || 2025
+                const fallbackYear = result.year || WRAPPED_YEAR
                 setSessionId(null)
                 setAvailableYears([fallbackYear])
                 setCurrentYear(fallbackYear)
@@ -240,7 +261,7 @@ function App() {
                 throw new Error(`No logs found for ${targetYear}`)
             }
 
-            const response = await fetch(`/api/user/${uploadContext.username || activeUsername}/process`, {
+            const response = await requestWithTimeout(`/api/user/${uploadContext.username || activeUsername}/process`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -264,7 +285,7 @@ function App() {
             setIsYearLoading(true)
             let wrapped = null
             if (sessionId) {
-                const response = await fetch(`/api/user/${activeUsername}/process/year`, {
+                const response = await requestWithTimeout(`/api/user/${activeUsername}/process/year`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ sessionId, year }),
@@ -303,7 +324,7 @@ function App() {
         setError(null)
         setSessionId(null)
         setAvailableYears([])
-        setCurrentYear(2025)
+        setCurrentYear(WRAPPED_YEAR)
         setWrappedByYear({})
         setActiveUsername('')
         setIsYearLoading(false)
@@ -326,7 +347,7 @@ function App() {
             // Serverless safety: avoid parallel heavy year recomputations that can
             // trigger FUNCTION_INVOCATION_TIMEOUT under load.
             for (const year of missingYears) {
-                const response = await fetch(`/api/user/${activeUsername}/process/year`, {
+                const response = await requestWithTimeout(`/api/user/${activeUsername}/process/year`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ sessionId, year }),
@@ -357,7 +378,7 @@ function App() {
     return (
         <div className="app">
             {error && (
-                <div className="error-toast" onClick={() => setError(null)}>
+                <div role="alert" className="error-toast" onClick={() => setError(null)}>
                     {error}
                 </div>
             )}
@@ -370,6 +391,7 @@ function App() {
                     showLoadingMilestones={showLoadingMilestones}
                 />
             ) : (
+                <Suspense fallback={<div role="status" className="wrapped-loading-fallback">Opening your Wrapped…</div>}>
                 <WrappedExperience
                     userData={userData}
                     onReset={handleReset}
@@ -382,6 +404,7 @@ function App() {
                     onLoadAcrossYears={handleLoadAcrossYears}
                     isAcrossYearsLoading={isAcrossYearsLoading}
                 />
+                </Suspense>
             )}
         </div>
     )

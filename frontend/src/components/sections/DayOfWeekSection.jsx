@@ -1,3 +1,4 @@
+import { WRAPPED_YEAR } from '../../utils/wrappedYear'
 import React from 'react'
 
 function DayOfWeekSection({ userData }) {
@@ -31,7 +32,7 @@ function DayOfWeekSection({ userData }) {
         <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
             <div className="wrapped__stat-card wrapped__day-card" style={{ maxWidth: '620px', width: '100%' }}>
                 <span className="wrapped__stat-label wrapped__day-label">
-                    Most Watched Day of 2025
+                    Most Watched Day of {userData?.year || WRAPPED_YEAR}
                 </span>
 
                 <div className="wrapped__day-hero">

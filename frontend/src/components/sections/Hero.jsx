@@ -1,6 +1,7 @@
+import { WRAPPED_YEAR } from '../../utils/wrappedYear'
 import React from 'react'
 
-function Hero({ userData, year = 2025 }) {
+function Hero({ userData, year = WRAPPED_YEAR }) {
     return (
         <div className="wrapped__hero-content">
             <span className="wrapped__label animate-fade-up">Your {year} in Film</span>
