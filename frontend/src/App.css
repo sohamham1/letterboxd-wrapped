@@ -34,3 +34,6 @@
   }
 }
 .wrapped-loading-fallback { min-height: 100vh; display: grid; place-items: center; color: #a9c9ee; background: #0a0a0a; }
+@media (max-width: 768px) {
+  .error-toast { top: max(12px, env(safe-area-inset-top)); width: min(92vw, 480px); border-radius: 16px; padding: 12px 16px; overflow-wrap: anywhere; }
+}

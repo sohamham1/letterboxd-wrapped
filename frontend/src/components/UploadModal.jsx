@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import JSZip from 'jszip'
 import './UploadModal.css'
 
@@ -9,6 +9,40 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
     const [statusMessage, setStatusMessage] = useState('')
     const [statusKind, setStatusKind] = useState('info')
     const [showWhy, setShowWhy] = useState(false)
+    const [isPreparing, setIsPreparing] = useState(false)
+    const dialogRef = useRef(null)
+    const fileRef = useRef(null)
+    const selectionId = useRef(0)
+
+    useEffect(() => {
+        const previousFocus = document.activeElement
+        const previousOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        dialogRef.current?.focus()
+        return () => {
+            document.body.style.overflow = previousOverflow
+            if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true })
+        }
+    }, [])
+
+    const handleDialogKey = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            onClose()
+        } else if (event.key === 'Tab') {
+            const focusable = Array.from(dialogRef.current?.querySelectorAll('button:not([disabled]), a[href], summary, input:not([type="file"])') || [])
+                .filter(element => element.getClientRects().length)
+            if (!focusable.length) return
+            const first = focusable[0], last = focusable[focusable.length - 1]
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+                event.preventDefault()
+                last.focus()
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault()
+                first.focus()
+            }
+        }
+    }
 
     const sampleProfiles = [
         {
@@ -63,10 +97,12 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
         handleFileSelect(Array.from(e.dataTransfer.files))
     }
 
-    const revealSelection = () => requestAnimationFrame(() => document.getElementById('export-dropzone')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+    const revealSelection = () => requestAnimationFrame(() => document.getElementById('export-dropzone')?.scrollIntoView({ block: 'nearest' }))
 
     const handleFileSelect = async (files) => {
+        const id = ++selectionId.current
         setSelectedFile(null)
+        setIsPreparing(false)
         if (!files.length) return
         if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
             setSelectedFile(files[0])
@@ -77,19 +113,25 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
         const diary = files.find(file => /^diary(?:\s*\(\d+\))?\.csv$/i.test(file.name))
         const profile = files.find(file => /^profile(?:\s*\(\d+\))?\.csv$/i.test(file.name))
         if (diary) {
+            setIsPreparing(true)
+            setStatusMessage('')
             try {
                 const zip = new JSZip()
                 zip.file('diary.csv', await diary.arrayBuffer())
                 if (profile) zip.file('profile.csv', await profile.arrayBuffer())
                 const data = await zip.generateAsync({ type: 'blob' })
+                if (id !== selectionId.current) return
                 setSelectedFile(new File([data], 'letterboxd-export.zip', { type: 'application/zip' }))
                 setStatusMessage('')
                 revealSelection()
                 return
             } catch {
+                if (id !== selectionId.current) return
                 setStatusKind('error')
                 setStatusMessage('Could not open the CSV files. Please try again.')
                 return
+            } finally {
+                if (id === selectionId.current) setIsPreparing(false)
             }
         }
         setStatusKind('error')
@@ -128,27 +170,62 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
 
     return (
         <div className="upload-modal-overlay" onClick={onClose}>
-            <div className={`upload-modal-content upload-modal-content--${view}`} onClick={(e) => e.stopPropagation()}>
-                <button className="upload-modal-close" onClick={onClose}>×</button>
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="upload-title" tabIndex={-1} className={`upload-modal-content upload-modal-content--${view}`} onKeyDown={handleDialogKey} onClick={(e) => e.stopPropagation()}>
+                <button type="button" aria-label="Close upload dialog" className="upload-modal-close" onClick={onClose}>×</button>
                 
                 {view === 'upload' ? (
                     <>
                         <div className="upload-modal-header">
-                            <h2 className="upload-modal-title">Generate Your Letterboxd Wrapped</h2>
+                            <h2 id="upload-title" className="upload-modal-title">Generate Your Letterboxd Wrapped</h2>
                             <p className="upload-modal-subtitle">Generate your 2026 recap from your export</p>
                             <div className="upload-quick-actions">
-                                <button type="button" onClick={() => document.getElementById('file-input').click()}>I have my export</button>
                                 <button type="button" onClick={() => setView('samples')}>Try a sample</button>
                             </div>
                             {statusMessage && (
-                                <p className={`upload-modal-status upload-modal-status--${statusKind}`}>
+                                <p role={statusKind === 'error' ? 'alert' : 'status'} className={`upload-modal-status upload-modal-status--${statusKind}`}>
                                     {statusMessage}
                                 </p>
                             )}
                         </div>
 
-                        <div className="upload-modal-instructions">
-                            <h3>Step-by-Step Instructions</h3>
+                        <div 
+                            id="export-dropzone"
+                            className={`upload-dropzone ${isDragging ? 'dragging' : ''} ${selectedFile ? 'has-file' : ''}`}
+                            onDragOver={handleDragOver}
+                            onDragLeave={handleDragLeave}
+                            onDrop={handleDrop}
+                        >
+                            <input
+                                id="file-input"
+                                ref={fileRef}
+                                type="file"
+                                accept=".zip,.csv,application/zip,application/x-zip-compressed,text/csv"
+                                multiple
+                                onChange={handleFileInput}
+                                style={{ display: 'none' }}
+                            />
+                            
+                            {selectedFile ? (
+                                <div className="file-selected">
+                                    <div className="file-icon">📦</div>
+                                    <div className="file-name">{selectedFile.name}</div>
+                                    <div className="file-size">{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</div>
+                                    <button type="button" className="upload-btn" onClick={handleUpload}>
+                                        Generate My Wrapped →
+                                    </button>
+                                    <button className="upload-change-file" type="button" onClick={() => fileRef.current?.click()}>Choose another file</button>
+                                </div>
+                            ) : (
+                                <button type="button" className="dropzone-placeholder dropzone-picker" onClick={() => fileRef.current?.click()} disabled={isPreparing}>
+                                    <span className="upload-icon" aria-hidden="true">📁</span>
+                                    <span className="dropzone-text">{isPreparing ? "Preparing your export…" : "Choose ZIP or diary.csv"}</span>
+                                    <span className="dropzone-subtext">ZIP or extracted diary.csv (profile.csv optional)</span>
+                                </button>
+                            )}
+                        </div>
+
+                        <details className="upload-modal-instructions">
+                            <summary>How to export from Letterboxd</summary>
                             
                             <div className="instruction-step">
                                 <div className="step-num">1</div>
@@ -242,44 +319,8 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                                     </p>
                                 </div>
                             </div>
-                        </div>
+                        </details>
 
-                        <div 
-                            id="export-dropzone"
-                            className={`upload-dropzone ${isDragging ? 'dragging' : ''} ${selectedFile ? 'has-file' : ''}`}
-                            onDragOver={handleDragOver}
-                            onDragLeave={handleDragLeave}
-                            onDrop={handleDrop}
-                            onClick={() => document.getElementById('file-input').click()}
-                        >
-                            <input
-                                id="file-input"
-                                type="file"
-                                accept=".zip,.csv"
-                                multiple
-                                onChange={handleFileInput}
-                                style={{ display: 'none' }}
-                            />
-                            
-                            {selectedFile ? (
-                                <div className="file-selected">
-                                    <div className="file-icon">📦</div>
-                                    <div className="file-name">{selectedFile.name}</div>
-                                    <div className="file-size">{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</div>
-                                    <button className="upload-btn" onClick={(e) => { e.stopPropagation(); handleUpload(); }}>
-                                        Generate My Wrapped →
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="dropzone-placeholder">
-                                    <div className="upload-icon">📁</div>
-                                    <p className="dropzone-text">Drop your Letterboxd ZIP or diary.csv here</p>
-                                    <p className="dropzone-subtext">or click to browse (select profile.csv too for your name)</p>
-                                </div>
-                            )}
-                        </div>
-
-                        {statusKind === 'error' && statusMessage && <p role="alert" className="privacy-note">{statusMessage}</p>}
 
                         <div className="upload-modal-privacy">
                             <h4>🔐 Your Data = Your Privacy</h4>
@@ -291,22 +332,11 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                             <p className="privacy-note">Upload only your own Letterboxd export.</p>
                         </div>
 
-                        {onLoadSample && (
-                            <div className="upload-modal-samples-trigger">
-                                <button 
-                                    type="button" 
-                                    className="samples-trigger-btn"
-                                    onClick={() => setView('samples')}
-                                >
-                                    Don't have your own Letterboxd ZIP export? <span>Try a sample profile</span>
-                                </button>
-                            </div>
-                        )}
                     </>
                 ) : (
                     <>
                         <div className="upload-modal-header">
-                            <h2 className="upload-modal-title">Try a Sample Profile</h2>
+                            <h2 id="upload-title" className="upload-modal-title">Try a Sample Profile</h2>
                             <p className="upload-modal-subtitle">Pick a movie-goer persona to explore their Wrapped experience</p>
                         </div>
 

@@ -1,0 +1,21 @@
+# Changelog
+
+## v2.0.1 — Mobile web patch
+
+- Upload-first dialog with collapsible export instructions, accessible focus management, touch controls and clear CSV preparation feedback.
+- Compact phone layouts, safe-area spacing, larger heatmap cells, reduced graphics effects and improved error feedback.
+- Download the PNG, then share from a separate tap on browsers supporting the native share sheet. Copy the site link independently.
+- Automated compact Android, Android Chrome and iPhone WebKit viewport smoke checks.
+
+## v2.0.0 — Wrapped 2026
+
+- 2026 as default year, historical recaps preserved, new fictional example histories.
+- ZIP and extracted CSV support, diary-based calculation fixes, metadata timeouts, lazy-loaded dashboard and improved social sharing.
+
+Source: [2026 production launch](https://github.com/sohamham1/letterboxd-wrapped/commit/275798063d2c9ea78ad9d07869a879362b85de4d).
+
+## v1.0.0 — Wrapped 2025
+
+- Original 2025 release, archived at the final pre-2026 source revision.
+
+Source: [2025 final revision](https://github.com/sohamham1/letterboxd-wrapped/commit/c3e8ebc12bba636bb4a696bc3a7e07f6d40e8364).

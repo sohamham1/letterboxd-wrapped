@@ -1374,3 +1374,21 @@
         transform: translateY(0) scale(1);
     }
 }
+
+/* Keep section content readable on narrow/mobile browser viewports. */
+@media (max-width: 768px) {
+    .wrapped__section { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+    .wrapped__section > * { min-width: 0; max-width: 100%; }
+    .wrapped__stat-card { padding: 24px 8px; min-width: 0; }
+    .wrapped__stat-label, .wrapped__label { font-size: clamp(0.92rem, 4.8vw, 1.2rem); overflow-wrap: anywhere; letter-spacing: 0.12em; }
+    #section-hours .wrapped__stat-label { white-space: normal; }
+    #section-total-films .wrapped__stat-number, #section-hours .wrapped__stat-number, #section-streak .wrapped__stat-number { font-size: clamp(3rem, 19vw, 8rem); overflow-wrap: anywhere; }
+    .wrapped__day-title { font-size: clamp(2.3rem, 10vw, 4rem); overflow-wrap: anywhere; }
+    .wrapped__day-row { grid-template-columns: minmax(72px, 0.9fr) minmax(0, 1.6fr) 32px; column-gap: 6px; }
+    .wrapped__day-name { font-size: clamp(0.75rem, 3.5vw, 1rem); text-align: left; }
+    .wrapped__day-fill-label { font-size: 0.72rem; white-space: nowrap; }
+    .wrapped__year-chip { min-height: 44px; }
+    .wrapped__section-cue { display: none; }
+    .wrapped__end-heading, .wrapped__hero-title { overflow-wrap: anywhere; }
+    .wrapped__share-panel { padding: 10px; }
+}

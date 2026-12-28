@@ -357,11 +357,13 @@ function ArchetypeShareCard({
     const exportCardRef = useRef(null)
     const [feedback, setFeedback] = useState('')
     const [isProcessing, setIsProcessing] = useState(false)
+    const [preparedFile, setPreparedFile] = useState(null)
     const safeArchetype = ARCHETYPES[archetype?.id] || archetype || ARCHETYPES.completionist
 
     useEffect(() => {
         setFeedback('')
         setIsProcessing(false)
+        setPreparedFile(null)
     }, [year, shareUrl, username, safeArchetype.id])
 
     const resolvedStats = useMemo(
@@ -466,58 +468,29 @@ function ArchetypeShareCard({
             if (!file) throw new Error('image-export-failed')
             downloadFile(file)
 
-            if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
-                const copied = await tryCopyShareUrl()
-                setFeedback(
-                    copied
-                        ? 'Card downloaded! Share on your socials. Link copied to clipboard.'
-                        : `Card downloaded! Share on your socials using this link: ${shareUrl}`
-                )
-                return
-            }
-
-            const basePayload = {
-                title: `Letterboxd Wrapped ${year}`,
-                text: shareText
-            }
-            let payload = basePayload
-            if (file) {
-                const filePayload = { ...basePayload, files: [file] }
-                const canShareFile = typeof navigator.canShare !== 'function' || navigator.canShare(filePayload)
-                if (canShareFile) {
-                    payload = filePayload
-                }
-            }
-
-            try {
-                await navigator.share(payload)
-                setFeedback('Downloaded and opened share options.')
-            } catch (shareError) {
-                if (shareError?.name === 'AbortError') {
-                    setFeedback('Downloaded. Share canceled.')
-                    return
-                }
-                const gestureBlocked = typeof shareError?.message === 'string'
-                    && shareError.message.toLowerCase().includes('gesture')
-                const copied = await tryCopyShareUrl()
-                if (gestureBlocked) {
-                    setFeedback(
-                        copied
-                            ? 'Card downloaded! Share sheet was blocked this time. Link copied to clipboard.'
-                            : `Card downloaded! Share sheet was blocked this time. Share using this link: ${shareUrl}`
-                    )
-                    return
-                }
-                setFeedback(
-                    copied
-                        ? 'Card downloaded! Could not open share sheet here. Link copied to clipboard.'
-                        : `Card downloaded! Could not open share sheet here. Share using this link: ${shareUrl}`
-                )
-            }
+            setPreparedFile(file)
+            setFeedback(typeof navigator.share === 'function'
+                ? 'Card downloaded! Tap Share card to open your phone’s share sheet.'
+                : 'Card downloaded! Attach it to your social post.')
         } catch (error) {
             setFeedback('Could not generate image. Please try again.')
         } finally {
             setIsProcessing(false)
+        }
+    }
+
+    // Trigger native sharing directly from a second tap: image rendering may
+    // exceed Safari's transient user-activation window.
+    const handleNativeShare = async () => {
+        try {
+            const payload = { title: `Letterboxd Wrapped ${year}`, text: shareText }
+            if (preparedFile && navigator.canShare?.({ files: [preparedFile] })) {
+                payload.files = [preparedFile]
+            }
+            await navigator.share(payload)
+            setFeedback('Share options opened.')
+        } catch (error) {
+            if (error?.name !== 'AbortError') setFeedback('Sharing is unavailable here. You can attach the downloaded card manually.')
         }
     }
 
@@ -540,18 +513,22 @@ function ArchetypeShareCard({
                                 <span>Preparing...</span>
                             </>
                         ) : (
-                            'Download & Share Your Wrapped Card'
+                            'Download Wrapped Card'
                         )}
                     </button>
+                    {preparedFile && typeof navigator.share === 'function' && (
+                        <button type="button" className="archetype-share-card__btn is-primary" onClick={handleNativeShare}>Share card</button>
+                    )}
+                    <button type="button" className="archetype-share-card__btn" onClick={async () => setFeedback(await tryCopyShareUrl() ? 'Link copied.' : `Copy this link: ${shareUrl}`)}>Copy site link</button>
                     <a className="archetype-share-card__btn" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer">Post on X</a>
                 </div>
             )}
 
             {showActions && feedback && (
-                <p className="archetype-share-card__feedback">{feedback}</p>
+                <p role="status" className="archetype-share-card__feedback">{feedback}</p>
             )}
 
-            <div className="archetype-share-card__export-surface" aria-hidden="true">
+            {showActions && <div className="archetype-share-card__export-surface" aria-hidden="true">
                 <CardCanvas
                     archetype={safeArchetype}
                     stats={resolvedStats}
@@ -559,7 +536,7 @@ function ArchetypeShareCard({
                     cardRef={exportCardRef}
                     exportMode={true}
                 />
-            </div>
+            </div>}
         </div>
     )
 }

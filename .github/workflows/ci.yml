@@ -34,3 +34,21 @@ jobs:
         run: python -c "import api.main; print('backend import ok')"
       - name: Run unit tests
         run: python -m unittest discover -s tests -p 'test_*.py'
+
+  mobile-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Mobile viewport and interaction tests
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/wrapped-preview.log 2>&1 &
+          for i in {1..30}; do curl --fail --silent http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node tests/mobile_smoke.mjs

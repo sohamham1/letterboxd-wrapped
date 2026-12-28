@@ -690,3 +690,19 @@
 }
 
 
+
+/* Fit the first fold on compact phones, including browser chrome and notches. */
+@media (max-width: 768px) {
+    .landing { min-height: 100svh; padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); padding-top: max(24px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+    .landing__content { gap: 20px; min-width: 0; }
+    .landing__header { width: 100%; min-width: 0; }
+    .landing__title { max-width: 100%; font-size: clamp(2.3rem, 12vw, 4rem); overflow-wrap: anywhere; }
+    .landing__button { min-height: 48px; padding-inline: 16px; }
+    .landing__milestones { width: 100%; }
+    .landing.landing--lite-effects .landing__glow { animation: none; will-change: auto; }
+}
+@media (max-width: 768px) and (max-height: 650px) {
+    .landing__content { gap: 14px; }
+    .landing__header { gap: 8px; }
+    .landing__loading-quote { font-size: 0.95rem; }
+}

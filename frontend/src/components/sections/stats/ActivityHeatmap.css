@@ -290,3 +290,10 @@
         max-height: 48px;
     }
 }
+
+/* Touch-friendly cells; intentionally scroll the grid instead of squeezing days. */
+@media (max-width: 768px) {
+    .activity-heatmap { max-width: 100%; min-width: 0; padding: 12px; }
+    .heatmap-cell { width: 18px; height: 18px; }
+    .heatmap-scroll-container { touch-action: pan-x pan-y; overscroll-behavior-x: contain; }
+}
