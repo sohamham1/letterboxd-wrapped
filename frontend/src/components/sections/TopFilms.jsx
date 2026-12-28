@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import './TopFilms.css'
 
 function TopFilms({ films, isVisible }) {
+    const [failedPosters, setFailedPosters] = useState({})
     // If no films, don't render
     if (!films || films.length === 0) return null
 
@@ -30,14 +31,14 @@ function TopFilms({ films, isVisible }) {
                         style={{ '--delay': `${index * 100}ms` }}
                     >
                         <div className="film-card__poster">
-                            {film.posterUrl ? (
-                                <img src={getPosterUrl(film.posterUrl)} alt={film.title} loading="lazy" />
+                            {film.posterUrl && !failedPosters[film.posterUrl] ? (
+                                <img src={getPosterUrl(film.posterUrl)} alt={film.title} loading="lazy" onError={() => setFailedPosters(previous => ({ ...previous, [film.posterUrl]: true }))} />
                             ) : (
                                 <div className="film-card__placeholder">
                                     <div className="film-card__placeholder-content">
                                         <span className="film-card__title">{film.title}</span>
                                         <span className="film-card__error">
-                                            Poster unavailable. Reload and re-upload your ZIP.
+                                            Poster unavailable
                                         </span>
                                     </div>
                                 </div>

@@ -381,7 +381,7 @@ function ArchetypeShareCard({
 
     const fileName = useMemo(
         () => {
-            const base = String(username || 'user')
+            const base = String(username || 'cinephile')
                 .toLowerCase()
                 .replace(/[^a-z0-9_-]+/g, '-')
                 .replace(/^-+|-+$/g, '')

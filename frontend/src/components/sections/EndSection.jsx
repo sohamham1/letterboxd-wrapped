@@ -1,5 +1,6 @@
 import { WRAPPED_YEAR } from '../../utils/wrappedYear'
 import React, { useEffect, useState } from 'react'
+import { greetingName } from '../../utils/exportData'
 import ArchetypeShareCard from './ArchetypeShareCard'
 import { getCinematicArchetype } from './archetypeSystem'
 
@@ -10,6 +11,7 @@ function EndSection({
     currentYear = WRAPPED_YEAR,
     availableYears = [],
     onSelectYear,
+    onReset,
     isYearLoading = false,
     yearFallbackNotice = '',
     isVisible = false
@@ -69,7 +71,7 @@ function EndSection({
                 <ArchetypeShareCard
                     archetype={archetype}
                     stats={shareStats}
-                    username={userData?.username || ''}
+                    username={greetingName(userData)}
                     year={currentYear}
                     shareUrl="https://movies-wrapped-2025.vercel.app"
                     showActions={true}
@@ -100,6 +102,7 @@ function EndSection({
                     )}
                 </div>
             )}
+            {onReset && <button type="button" className="wrapped__year-chip" onClick={onReset}>Generate another Wrapped</button>}
         </div>
     )
 }

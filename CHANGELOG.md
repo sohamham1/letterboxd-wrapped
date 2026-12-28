@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.3 — Upload validation and personalization
+
+- Validate ZIP and diary contents before generating; show year, entry count and profile status.
+- Add or replace profile.csv independently; enter an optional name; never display the anonymous placeholder as a greeting.
+- Preserve valid selections when a replacement fails, handle missing poster images, and offer a fresh start after the recap.
+- Regression coverage for invalid dates, ratings, optional profiles and mobile personalization.
+
 ## v2.0.2 — File picker hotfix
 
 - The whole upload box now exposes the browser’s native file input, including the blank padded area.

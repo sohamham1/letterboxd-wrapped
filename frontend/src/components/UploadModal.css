@@ -665,3 +665,13 @@
 .upload-dropzone:focus-within:not(.has-file),
 .upload-change-file:focus-within { outline: 2px solid #93c5fd; outline-offset: 4px; }
 .upload-change-file { display: inline-flex; align-items: center; justify-content: center; padding-inline: 12px; }
+
+.upload-ready { color: #86efac; font-size: 14px; margin: 0; font-weight: 600; }
+.upload-profile-note { color: #b6c5dc; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.upload-name-label { font-weight: 600; font-size: 15px; margin-top: 8px; }
+.upload-name-label span { color: #a7b6d3; font-weight: 400; }
+.upload-name-input { width: 100%; max-width: 330px; box-sizing: border-box; font: inherit; font-size: 16px; color: #eef5ff; background: #0d172b; border: 1px solid #547198; border-radius: 8px; padding: 12px; }
+.upload-name-input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.file-name { overflow-wrap: anywhere; max-width: 100%; }
+.upload-btn:disabled { cursor: wait; opacity: .6; }
+.file-selected .upload-change-file { margin: 0; }

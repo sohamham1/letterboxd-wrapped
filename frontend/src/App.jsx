@@ -1,7 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react'
-import JSZip from 'jszip'
 import { WRAPPED_YEAR } from './utils/wrappedYear'
-import Papa from 'papaparse'
+import { inspectExport } from './utils/exportData'
 import Landing from './components/Landing'
 import { mapErrorToUserMessage, parseApiError } from './utils/errorMapper'
 import './App.css'
@@ -75,81 +74,17 @@ function App() {
         }
     }
 
-    const handleFileUpload = async (file) => {
+    const handleFileUpload = async (file, options = {}) => {
         setIsLoading(true)
         setError(null)
         setShowLoadingMilestones(false)
         setUploadProgress('unzipping', 8)
 
         try {
-            const zip = await JSZip.loadAsync(file)
-            const findExportFile = (name) => zip.file(name) || zip.file(new RegExp(`(^|/)${name.replace('.', '\\.')}$`, 'i')).find(file => !file.name.startsWith('__MACOSX/'))
-            const diaryFile = findExportFile('diary.csv')
-            if (!diaryFile) {
-                throw new Error('diary.csv not found in the ZIP file. Please make sure you uploaded the correct Letterboxd export.')
-            }
-
-            setUploadProgress('parsing', 24)
-            const diaryText = await diaryFile.async('text')
-            const parsedDiary = Papa.parse(diaryText, {
-                header: true,
-                skipEmptyLines: true,
-            })
-            if (parsedDiary.errors.length > 0 || !parsedDiary.meta.fields?.includes('Name') || !parsedDiary.meta.fields?.some(field => field === 'Watched Date' || field === 'Date')) {
-                throw new Error('The diary CSV is invalid. Please use the original Letterboxd diary.csv export.')
-            }
-            const diaryEntries = parsedDiary.data
-            if (diaryEntries.some(entry => entry.Rating?.trim() && (!Number.isFinite(Number(entry.Rating)) || Number(entry.Rating) < 0.5 || Number(entry.Rating) > 5 || !Number.isInteger(Number(entry.Rating) * 2)))) {
-                throw new Error('The diary contains an invalid rating. Please use a fresh Letterboxd export.')
-            }
+            const { entries: entriesAll, username, realName: profileName, counts } = await inspectExport(file)
+            const realName = typeof options.displayName === 'string' ? options.displayName.trim().slice(0,60) : profileName
             setUploadProgress('parsing', 38)
-
-            let username = 'user'
-            let realName = ''
-            try {
-                const profileFile = findExportFile('profile.csv')
-                if (profileFile) {
-                    const profileText = await profileFile.async('text')
-                    const parsedProfile = Papa.parse(profileText, {
-                        header: true,
-                        skipEmptyLines: true,
-                    })
-                    if (parsedProfile.data.length > 0) {
-                        username = parsedProfile.data[0].Username || 'user'
-                        const givenName = parsedProfile.data[0]['Given Name'] || ''
-                        const familyName = parsedProfile.data[0]['Family Name'] || ''
-                        realName = `${givenName} ${familyName}`.trim()
-                    }
-                }
-            } catch (e) {
-                console.warn('Could not extract profile info:', e)
-            }
-
-            const entriesAll = diaryEntries
-                .filter((entry) => {
-                    const watchedDate = entry['Watched Date'] || entry['Date']
-                    return Boolean(watchedDate)
-                })
-                .map((entry) => ({
-                    film_name: entry.Name,
-                    film_year: entry.Year,
-                    watched_date: entry['Watched Date'] || entry['Date'],
-                    rating: entry.Rating?.trim() ? Number(entry.Rating) * 2 : null,
-                    rewatch: entry.Rewatch === 'Yes',
-                    letterboxd_uri: entry['Letterboxd URI'],
-                }))
-            const entriesTargetYearCount = entriesAll.filter((entry) =>
-                String(entry.watched_date || '').startsWith(`${WRAPPED_YEAR}-`)
-            ).length
-            setShowLoadingMilestones(entriesTargetYearCount >= 120)
-
-            if (entriesAll.length === 0) {
-                setError("Couldn't find any logged films in this export.")
-                setIsLoading(false)
-                setShowLoadingMilestones(false)
-                setUploadProgress('idle', 0)
-                return
-            }
+            setShowLoadingMilestones((counts[WRAPPED_YEAR] || 0) >= 120)
 
             setUploadContext({ username, realName, entries: entriesAll })
             setUploadProgress('uploading', 56)

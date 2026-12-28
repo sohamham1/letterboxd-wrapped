@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import JSZip from 'jszip'
+import { inspectExport } from '../utils/exportData'
+import { WRAPPED_YEAR } from '../utils/wrappedYear'
 import './UploadModal.css'
 
 function UploadModal({ onClose, onFileUpload, onLoadSample }) {
     const [view, setView] = useState('upload')
     const [isDragging, setIsDragging] = useState(false)
     const [selectedFile, setSelectedFile] = useState(null)
+    const [summary, setSummary] = useState(null)
+    const [fileLabel, setFileLabel] = useState('')
+    const [displayName, setDisplayName] = useState('')
     const [statusMessage, setStatusMessage] = useState('')
     const [statusKind, setStatusKind] = useState('info')
     const [showWhy, setShowWhy] = useState(false)
@@ -100,41 +105,40 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
 
     const handleFileSelect = async (files) => {
         const id = ++selectionId.current
-        setSelectedFile(null)
-        setIsPreparing(false)
         if (!files.length) return
-        if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
-            setSelectedFile(files[0])
-            setStatusMessage('')
-            revealSelection()
-            return
-        }
-        const diary = files.find(file => /^diary(?:\s*\(\d+\))?\.csv$/i.test(file.name))
-        const profile = files.find(file => /^profile(?:\s*\(\d+\))?\.csv$/i.test(file.name))
-        if (diary) {
-            setIsPreparing(true)
-            setStatusMessage('')
-            try {
-                const zip = new JSZip()
-                zip.file('diary.csv', await diary.arrayBuffer())
+        setIsPreparing(true)
+        setStatusMessage('')
+        try {
+            const diary = files.find(file => /^diary(?:\s*\(\d+\))?\.csv$/i.test(file.name))
+            const profile = files.find(file => /^profile(?:\s*\(\d+\))?\.csv$/i.test(file.name))
+            let candidate, label
+            const addingProfile = !diary && Boolean(profile && selectedFile)
+            if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
+                candidate = files[0]
+                label = candidate.name
+            } else if (diary || addingProfile) {
+                const zip = addingProfile ? await JSZip.loadAsync(selectedFile) : new JSZip()
+                if (diary) zip.file('diary.csv', await diary.arrayBuffer())
                 if (profile) zip.file('profile.csv', await profile.arrayBuffer())
-                const data = await zip.generateAsync({ type: 'blob' })
-                if (id !== selectionId.current) return
-                setSelectedFile(new File([data], 'letterboxd-export.zip', { type: 'application/zip' }))
-                setStatusMessage('')
-                revealSelection()
-                return
-            } catch {
-                if (id !== selectionId.current) return
-                setStatusKind('error')
-                setStatusMessage('Could not open the CSV files. Please try again.')
-                return
-            } finally {
-                if (id === selectionId.current) setIsPreparing(false)
+                candidate = new File([await zip.generateAsync({type:'blob'})], 'letterboxd-export.zip', {type:'application/zip'})
+                label = [diary?.name || fileLabel, profile?.name].filter(Boolean).join(' + ')
+            } else {
+                throw new Error(profile ? 'Choose diary.csv first, then add your profile.csv.' : 'Choose your Letterboxd ZIP or diary.csv, not ratings.csv or watched.csv.')
             }
+            const info = await inspectExport(candidate)
+            if (id !== selectionId.current) return
+            setSelectedFile(candidate)
+            setSummary(info)
+            setFileLabel(label)
+            setDisplayName(previous => addingProfile && previous ? previous : info.realName)
+            revealSelection()
+        } catch (error) {
+            if (id !== selectionId.current) return
+            setStatusKind('error')
+            setStatusMessage(error.message || 'Could not read your export. Try again.')
+        } finally {
+            if (id === selectionId.current) setIsPreparing(false)
         }
-        setStatusKind('error')
-        setStatusMessage('Select your Letterboxd ZIP, or diary.csv and optionally profile.csv together.')
     }
 
     const handleFileInput = (e) => {
@@ -144,7 +148,7 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
 
     const handleUpload = () => {
         if (selectedFile) {
-            onFileUpload(selectedFile)
+            onFileUpload(selectedFile, { displayName })
         }
     }
 
@@ -196,11 +200,18 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                         >
                             {selectedFile ? (
                                 <div className="file-selected">
-                                    <div className="file-icon">📦</div>
-                                    <div className="file-name">{selectedFile.name}</div>
-                                    <div className="file-size">{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</div>
-                                    <button type="button" className="upload-btn" onClick={handleUpload}>
-                                        Generate My Wrapped →
+                                    <div className="file-name">✓ {fileLabel}</div>
+                                    <p className="upload-ready" role="status">{summary.counts[summary.selectedYear]} diary {summary.counts[summary.selectedYear] === 1 ? 'entry' : 'entries'} for {summary.selectedYear} · {summary.years.length} {summary.years.length === 1 ? 'year' : 'years'} available</p>
+                                    {summary.selectedYear !== WRAPPED_YEAR && <p className="upload-profile-note">No {WRAPPED_YEAR} logs found. We'll show {summary.selectedYear} instead.</p>}
+                                    {summary.username !== 'user' ? <p className="upload-profile-note">Letterboxd profile: @{summary.username}</p> : <p className="upload-profile-note">{summary.profileWarning || 'Diary files do not contain your name. Add profile.csv or enter a name.'}</p>}
+                                    <label className="upload-name-label" htmlFor="display-name">What should we call you? <span>(optional)</span></label>
+                                    <input id="display-name" className="upload-name-input" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder={summary.username !== 'user' ? summary.username : 'Your first name or nickname'} maxLength={60} autoComplete="given-name" />
+                                    <label className="upload-change-file">
+                                        {summary.hasProfile ? 'Replace profile.csv' : 'Add profile.csv'}
+                                        <input className="upload-native-input" type="file" aria-label={summary.hasProfile ? 'Replace profile.csv' : 'Add profile.csv'} accept=".csv,text/csv" onChange={handleFileInput} disabled={isPreparing} />
+                                    </label>
+                                    <button type="button" className="upload-btn" disabled={isPreparing} onClick={handleUpload}>
+                                        {isPreparing ? 'Checking your files…' : 'Generate My Wrapped →'}
                                     </button>
                                     <label className="upload-change-file">
                                         Choose another file
@@ -214,8 +225,8 @@ function UploadModal({ onClose, onFileUpload, onLoadSample }) {
                                 <>
                                     <label htmlFor="file-input" className="dropzone-placeholder dropzone-picker">
                                         <span className="upload-icon" aria-hidden="true">📁</span>
-                                        <span className="dropzone-text">{isPreparing ? "Preparing your export…" : "Choose ZIP or diary.csv"}</span>
-                                        <span className="dropzone-subtext">ZIP or extracted diary.csv (profile.csv optional)</span>
+                                        <span className="dropzone-text">{isPreparing ? "Checking your export…" : "Choose ZIP or diary.csv"}</span>
+                                        <span className="dropzone-subtext">ZIP or extracted diary.csv — add profile.csv for personalization</span>
                                     </label>
                                     <input id="file-input" className="upload-native-input" type="file"
                                         aria-label="Choose ZIP or diary.csv"

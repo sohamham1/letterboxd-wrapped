@@ -468,9 +468,9 @@ function Landing({
             {showUploadModal && (
                 <UploadModal
                     onClose={() => setShowUploadModal(false)}
-                    onFileUpload={(file) => {
+                    onFileUpload={(file, options) => {
                         setShowUploadModal(false)
-                        onFileUpload(file)
+                        onFileUpload(file, options)
                     }}
                     onLoadSample={(filename) => {
                         setShowUploadModal(false)
