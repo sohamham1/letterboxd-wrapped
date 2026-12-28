@@ -27,4 +27,7 @@ jobs:
           if ! gh release view v2.0.2 >/dev/null 2>&1; then
             gh release create v2.0.2 --target 6dab6e1027297cc051263dcdb21a24782e435ac0 --title "v2.0.2 — Native upload picker hotfix" --notes "Fixed blocked upload clicks by placing the native file input across the full dropzone. Verified live filechooser event, plus desktop, Android and iPhone WebKit chooser and replacement-file regression tests." --latest
           fi
+          if ! gh release view v2.0.3 >/dev/null 2>&1; then
+            gh release create v2.0.3 --target cacbd952df73fa1a18bf46d5e29d02c388177170 --title "v2.0.3 — Upload validation and personalization" --notes "Pre-generation diary validation, year and entry-count preview, separate profile CSV uploads, optional display name and neutral anonymous greeting, poster fallback and restart action. Desktop, compact Android, Android Chrome and iPhone WebKit regression checks passed using fictional test data." --latest
+          fi
           gh release list --limit 5
